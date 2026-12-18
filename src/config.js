@@ -1,6 +1,8 @@
 // ---- Edit here ----
 export const SITE_NAME = 'Mysite.com';
 export const LOGO = '/favicon.svg';
+// Apne WhatsApp Channel ka link yahan daalein (header me WhatsApp icon isi par khulega)
+export const WHATSAPP_CHANNEL_URL = 'https://whatsapp.com/channel/YOUR_CHANNEL_ID';
 // Add your poster image links here (empty = demo images)
 export const IMAGES = [
   'https://guglaa.com/img/20250130_120410-1024x1024.jpg',

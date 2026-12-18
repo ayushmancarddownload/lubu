@@ -40,8 +40,6 @@ let user = {
   contact: "9876543210",
   pic: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix",
   logo: "",
-  mode: "personal",
-  business: { name: "", tagline: "", address: "", phone: "", logo: "", color: "#065f46" },
   socials: {
     visible: true,
     insta: { val: "", visible: true },
@@ -89,7 +87,6 @@ if (window.supabase && SUPABASE_URL && !SUPABASE_URL.includes("YOUR_PROJECT_ID")
     if (currentAuthUser) {
       await claimPendingReferral(currentAuthUser.id);
       await fetchUserSubscription(currentAuthUser.id);
-      startSubscriptionRefresh(currentAuthUser.id);
       await fetchReferralCount(currentAuthUser.id);
 
       const meta = currentAuthUser.user_metadata || {};
@@ -110,8 +107,6 @@ if (window.supabase && SUPABASE_URL && !SUPABASE_URL.includes("YOUR_PROJECT_ID")
         action();
       }
     } else {
-      if (subscriptionRefreshTimer) clearInterval(subscriptionRefreshTimer);
-      subscriptionRefreshTimer = null;
       userSubscription = { plan: 'free', proUntil: 0 };
       updateProUI();
     }
@@ -142,9 +137,6 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
   }
 
-  user.business = user.business || { name: '', tagline: '', address: '', phone: '', logo: '', color: '#065f46' };
-  user.mode = user.mode || 'personal';
-
   startApp();
   initSwipeGestureDetection();
 
@@ -156,6 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderCategories();
   renderCategorySheet();
   loadFeed();
+  handleUrlActions();
 });
 
 function initSwipeGestureDetection() {
@@ -219,14 +212,6 @@ function handleSwipeEnd(sx, sy, ex, ey, st, card) {
 }
 
 function cycleFeedStyle(card, direction) {
-  if (card.querySelector('.biz-footer')) {
-    let bi = parseInt(card.dataset.styleIndex || '0', 10);
-    bi = direction === 'next' ? (bi + 1) % BIZ_STYLES.length : (bi - 1 + BIZ_STYLES.length) % BIZ_STYLES.length;
-    card.dataset.styleIndex = bi;
-    applyBizStyleToCard(card, bi);
-    showSwipeFeedback(card, BIZ_STYLES[bi].align.toUpperCase());
-    return;
-  }
   let currentIndex = parseInt(card.dataset.styleIndex || '0', 10);
   if (direction === 'next') {
     currentIndex = (currentIndex + 1) % SWIPE_STYLE_PRESETS.length;
@@ -276,133 +261,6 @@ function showSwipeFeedback(card, themeName) {
     badge.style.opacity = '0';
     badge.style.transform = 'translate(-50%, -50%) scale(0.95)';
   }, 650);
-}
-
-
-// ================= BUSINESS MODE (Pro only) =================
-// Personal profile ki tarah 8 style: swipe karne par badalte hain. Logo image ke top left/right me, details niche.
-const BIZ_STYLES = [
-  { cls: 'bs-solid', align: 'left',   font: 'font-poppins',     logo: 'tr' },
-  { cls: 'bs-grad',  align: 'center', font: 'font-playfair',    logo: 'tl' },
-  { cls: 'bs-dark',  align: 'right',  font: 'font-quicksand',   logo: 'tr' },
-  { cls: 'bs-diag',  align: 'left',   font: 'font-pacifico',    logo: 'tl' },
-  { cls: 'bs-light', align: 'center', font: 'font-poppins',     logo: 'tr' },
-  { cls: 'bs-split', align: 'left',   font: 'font-playfair',    logo: 'tl' },
-  { cls: 'bs-fade',  align: 'center', font: 'font-meow-script', logo: 'tr' },
-  { cls: 'bs-deep',  align: 'right',  font: 'font-poppins',     logo: 'tl' },
-];
-const BIZ_ALWAYS_WHITE = ['bs-dark', 'bs-deep', 'bs-light'];
-let bizEditStyle = 0;
-let bizEditLogoSide = null;
-
-function escHtml(t) {
-  return String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function bizColor() {
-  const c = user.business?.color || '';
-  return /^#[0-9a-f]{6}$/i.test(c) ? c : '#065f46';
-}
-function mixHex(h, t, p) {
-  const a = parseInt(h.slice(1), 16), b = parseInt(t.slice(1), 16);
-  const m = (s) => Math.round(((a >> s) & 255) * (1 - p) + ((b >> s) & 255) * p);
-  return '#' + [16, 8, 0].map((s) => m(s).toString(16).padStart(2, '0')).join('');
-}
-function isLightColor(h) {
-  const n = parseInt(h.slice(1), 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.65;
-}
-function isBusinessActive() {
-  return user.mode === 'business' && Boolean(user.business && user.business.name) && isProUser();
-}
-function bizLogoSrc() {
-  return (isBusinessActive() && user.business.logo) ? user.business.logo : (user.logo || SITE_LOGO_URL);
-}
-function bizFooterClass(st) {
-  const light = isLightColor(bizColor()) && !BIZ_ALWAYS_WHITE.includes(st.cls);
-  return `biz-footer ${st.cls} biz-al-${st.align}${light ? ' biz-onlight' : ''}`;
-}
-function bizFooterHTML(idx = 0) {
-  const b = user.business || {};
-  const st = BIZ_STYLES[idx % BIZ_STYLES.length];
-  const color = bizColor();
-  const rows = [
-    b.address ? `<div class="biz-row"><i class="fas fa-location-dot"></i><span>${escHtml(b.address)}</span></div>` : '',
-    b.phone ? `<div class="biz-row"><i class="fas fa-phone"></i><span>${escHtml(b.phone)}</span></div>` : '',
-  ].join('');
-  return `
-    <div class="${bizFooterClass(st)}" style="--biz:${color};--biz-dark:${mixHex(color, '#000000', 0.45)}">
-      <div class="biz-name ${st.font}">${escHtml(b.name)}</div>
-      ${b.tagline ? `<div class="biz-tagline">${escHtml(b.tagline)}</div>` : ''}
-      ${rows ? `<div class="biz-rows">${rows}</div>` : ''}
-    </div>`;
-}
-function bizTopLogoHTML(idx = 0) {
-  const b = user.business || {};
-  if (!b.logo) return '';
-  const side = BIZ_STYLES[idx % BIZ_STYLES.length].logo;
-  return `<img src="${escHtml(b.logo)}" crossorigin="anonymous" class="biz-top-logo ${side}" alt="logo">`;
-}
-// Swipe par feed card ka business style badalna
-function applyBizStyleToCard(card, idx) {
-  const st = BIZ_STYLES[idx % BIZ_STYLES.length];
-  const bf = card.querySelector('.biz-footer');
-  if (bf) {
-    bf.className = bizFooterClass(st);
-    const nm = bf.querySelector('.biz-name');
-    if (nm) nm.className = `biz-name ${st.font}`;
-  }
-  const lg = card.querySelector('.biz-top-logo');
-  if (lg) { lg.classList.remove('tl', 'tr'); lg.classList.add(st.logo); }
-}
-function applyEditorMode() {
-  const biz = isBusinessActive();
-  document.getElementById('profileOverlay')?.classList.toggle('hidden', biz);
-  const bf = document.getElementById('bizFooter');
-  if (bf) { bf.innerHTML = biz ? bizFooterHTML(bizEditStyle) : ''; bf.classList.toggle('hidden', !biz); }
-  const logoImg = document.getElementById('userLogoImg');
-  if (logoImg) {
-    if (biz) {
-      const b = user.business;
-      const side = bizEditLogoSide || BIZ_STYLES[bizEditStyle % BIZ_STYLES.length].logo;
-      logoImg.classList.add('biz-top-logo');
-      logoImg.classList.toggle('hidden', !b.logo);
-      logoImg.src = b.logo || '';
-      logoImg.style.left = side === 'tl' ? '0.5rem' : 'auto';
-      logoImg.style.right = side === 'tr' ? '0.5rem' : 'auto';
-    } else {
-      logoImg.classList.remove('biz-top-logo', 'hidden');
-      logoImg.style.left = ''; logoImg.style.right = '';
-      logoImg.src = user.logo || SITE_LOGO_URL;
-    }
-  }
-  const chip = document.getElementById('modeChipText');
-  if (chip) chip.innerText = biz ? 'Business' : 'Personal';
-  document.getElementById('bizStyleChip')?.classList.toggle('hidden', !biz);
-  document.getElementById('bizLogoChip')?.classList.toggle('hidden', !biz);
-}
-function toggleProfileMode() {
-  requirePro(() => {
-    if (!user.business || !user.business.name) {
-      alert('Pehle Profile page par Business details (naam, logo, address, phone) bharein.');
-      const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-      window.location.href = `${base}profile/`;
-      return;
-    }
-    user.mode = user.mode === 'business' ? 'personal' : 'business';
-    localStorage.setItem('aestheticUser', JSON.stringify(user));
-    applyEditorMode();
-    loadFeed(true);
-  });
-}
-function cycleBizStyle() {
-  bizEditStyle = (bizEditStyle + 1) % BIZ_STYLES.length;
-  bizEditLogoSide = null;
-  applyEditorMode();
-}
-function toggleBizLogoSide() {
-  const cur = bizEditLogoSide || BIZ_STYLES[bizEditStyle % BIZ_STYLES.length].logo;
-  bizEditLogoSide = cur === 'tl' ? 'tr' : 'tl';
-  applyEditorMode();
 }
 
 function hasProfileSetup() {
@@ -506,44 +364,19 @@ async function shareReferralOnWhatsApp() {
 
 async function fetchUserSubscription(userId) {
   if (!sb || !userId) return;
-  const { data, error } = await sb
+  const { data } = await sb
     .from('subscriptions')
     .select('plan, pro_until')
     .eq('user_id', userId)
     .maybeSingle();
 
-  if (error) {
-    console.error('Subscription refresh failed:', error);
-    return; // Keep the last known state rather than incorrectly downgrading a Pro user.
+  if (data) {
+    userSubscription = { plan: data.plan || 'free', proUntil: Number(data.pro_until || 0) };
+  } else {
+    userSubscription = { plan: 'free', proUntil: 0 };
   }
-
-  userSubscription = data
-    ? { plan: data.plan || 'free', proUntil: Number(data.pro_until || 0) }
-    : { plan: 'free', proUntil: 0 };
   updateProUI();
 }
-
-// Admin activations can happen while a user is already signed in. Refresh on
-// tab return and periodically so the account reflects the latest database row.
-let subscriptionRefreshTimer = null;
-function startSubscriptionRefresh(userId) {
-  if (subscriptionRefreshTimer) clearInterval(subscriptionRefreshTimer);
-  if (!userId) return;
-  subscriptionRefreshTimer = setInterval(() => {
-    if (document.visibilityState === 'visible' && currentAuthUser?.id === userId) {
-      fetchUserSubscription(userId);
-    }
-  }, 30000);
-}
-
-window.addEventListener('focus', () => {
-  if (currentAuthUser?.id) fetchUserSubscription(currentAuthUser.id);
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && currentAuthUser?.id) {
-    fetchUserSubscription(currentAuthUser.id);
-  }
-});
 
 function isProUser() {
   if (FREE_LAUNCH_MODE) return true;
@@ -563,7 +396,6 @@ async function loginWithGoogle() {
     alert("Pehle app.js me apna SUPABASE_URL aur SUPABASE_ANON_KEY daalein!");
     return;
   }
-  if (window.postyLogin && window.postyLogin(sb)) return;
   const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     ? import.meta.env.BASE_URL
     : `${import.meta.env.BASE_URL}/`;
@@ -597,8 +429,8 @@ function updateAuthUI() {
     const avatar = document.getElementById('authUserAvatar');
     const email = document.getElementById('authUserEmail');
     if (avatar) avatar.src = meta.avatar_url || meta.picture || user.pic;
-    if (email) email.innerText = currentAuthUser.email || currentAuthUser.phone || meta.full_name || meta.name || "Google User";
-    if (setupBtn) setupBtn.innerHTML = `<i class="fas fa-check-circle text-emerald-500"></i> Logged in as ${meta.full_name || meta.name || currentAuthUser.email || currentAuthUser.phone}`;
+    if (email) email.innerText = currentAuthUser.email || meta.full_name || meta.name || "Google User";
+    if (setupBtn) setupBtn.innerHTML = `<i class="fas fa-check-circle text-emerald-500"></i> Logged in as ${meta.full_name || meta.name || currentAuthUser.email}`;
   } else {
     loggedOut?.classList.remove('hidden');
     loggedIn?.classList.add('hidden');
@@ -908,14 +740,13 @@ function updateAppImage(src) {
 
 function initManualCrop() { openCropper(user.pic); }
 
-async function openCropper(imageSrc) {
+function openCropper(imageSrc) {
   const modal = document.getElementById('cropperModal');
   const image = document.getElementById('imageToCrop');
   if (image && modal) {
     image.src = imageSrc;
     modal.classList.remove('hidden');
     if (cropper) cropper.destroy();
-    await window.postyLoadLib('cropper');
     cropper = new window.Cropper(image, {
       aspectRatio: 1, viewMode: 1, dragMode: 'move', autoCropArea: 0.8,
       restore: false, guides: false, center: true, highlight: false,
@@ -977,8 +808,22 @@ function saveUserSetup() {
   }
 }
 
+function handleUrlActions() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const act = params.get('act') || (params.get('openPricing') ? 'pro' : '');
+    const edit = params.get('edit');
+    if (!act && !edit) return;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    setTimeout(() => {
+      if (edit) openEditor(edit);
+      else if (act === 'category') openCategorySheet();
+      else if (act === 'pro' || act === 'create') openPricingModal();
+    }, 400);
+  } catch (e) {}
+}
+
 function startApp() {
-  setTimeout(() => { window.postyLoadLib && window.postyLoadLib('html2canvas').catch(() => {}); }, 4000);
   document.getElementById('mainNav')?.classList.remove('hidden');
   document.getElementById('categoryBar')?.classList.remove('hidden');
   document.getElementById('mainContent')?.classList.remove('hidden');
@@ -1013,13 +858,20 @@ function renderCategories() {
   const bar = document.getElementById('categoryBar');
   if (!bar) return;
   const cats = ['All', ...new Set(allPosters.map(p => p.category)), 'Favorites'];
+  const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 
   bar.innerHTML = cats.map(cat => {
     const isActive = cat === activeCategory;
-    const classes = isActive
-      ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-200'
-      : 'bg-white/90 text-emerald-800 border border-emerald-100 hover:bg-emerald-50';
-    return `<button data-cat="${escapeAttr(cat)}" onclick="filterCategory(this.dataset.cat)" class="shrink-0 px-3.5 py-1 rounded-full text-xs font-bold whitespace-nowrap transition ${classes}">${cat === 'Favorites' ? '❤️ Saved' : cat}</button>`;
+    const first = allPosters.find(p => p.category === cat);
+    let inner;
+    if (cat === 'All') inner = `<img src="${base}favicon.svg" alt="All" />`;
+    else if (cat === 'Favorites') inner = `<div class="story-inner"><i class="fas fa-bookmark text-lg"></i></div>`;
+    else inner = first ? `<img src="${first.url}" alt="${escapeAttr(cat)}" loading="lazy" />` : `<div class="story-inner"><i class="fas fa-image"></i></div>`;
+    const label = cat === 'Favorites' ? 'Saved' : cat;
+    return `<button data-cat="${escapeAttr(cat)}" onclick="filterCategory(this.dataset.cat)" class="shrink-0 flex flex-col items-center gap-1 w-[70px]">
+      <span class="story-ring ${isActive ? '' : 'story-ring-idle'} w-[66px] h-[66px]">${inner}</span>
+      <span class="text-[11px] ${isActive ? 'font-bold text-black' : 'text-gray-600'} truncate w-full text-center">${label}</span>
+    </button>`;
   }).join('');
 }
 
@@ -1078,53 +930,19 @@ function filterCategory(cat) {
 function toggleFavorite(url, btn) {
   if (favoriteUrls.includes(url)) {
     favoriteUrls = favoriteUrls.filter(u => u !== url);
-    btn.innerHTML = '<i class="far fa-heart"></i>';
-    btn.classList.remove('text-rose-500', 'bg-rose-50');
-    btn.classList.add('text-emerald-600', 'bg-emerald-50');
+    btn.innerHTML = '<i class="far fa-bookmark"></i>';
   } else {
     favoriteUrls.push(url);
-    btn.innerHTML = '<i class="fas fa-heart"></i>';
-    btn.classList.remove('text-emerald-600', 'bg-emerald-50');
-    btn.classList.add('text-rose-500', 'bg-rose-50');
+    btn.innerHTML = '<i class="fas fa-bookmark"></i>';
   }
   localStorage.setItem('postyFavorites', JSON.stringify(favoriteUrls));
+  renderCategories();
   if (activeCategory === 'Favorites') loadFeed();
 }
 
-// ---- Fast feed: 6-6 posters ke chunk me render, order stable (har baar shuffle nahi) ----
-const FEED_CHUNK = 6;
-let feedList = [];
-let feedRendered = 0;
-let feedKey = '';
-let feedObserver = null;
-
-function appendFeedChunk() {
-  const gallery = document.getElementById('gallery');
-  if (!gallery || feedRendered >= feedList.length) return;
-  const end = Math.min(feedRendered + FEED_CHUNK, feedList.length);
-  const frag = document.createDocumentFragment();
-  for (let i = feedRendered; i < end; i++) {
-    const item = feedList[i];
-    const div = document.createElement('div');
-    div.className = 'gallery-item';
-    div.id = `feed-item-${i}`;
-    div.innerHTML = getPosterHTML(item.url, item.category, i);
-    frag.appendChild(div);
-  }
-  gallery.appendChild(frag);
-  feedRendered = end;
-  if (feedRendered < feedList.length && feedObserver) {
-    const trigger = gallery.children[Math.max(0, feedRendered - 2)];
-    if (trigger) feedObserver.observe(trigger);
-  }
-}
-
-function loadFeed(keepPosition = false) {
+function loadFeed() {
   const gallery = document.getElementById('gallery');
   if (!gallery) return;
-  const scroller = document.getElementById('mainContent');
-  const prevTop = keepPosition && scroller ? scroller.scrollTop : 0;
-  const prevCount = keepPosition ? feedRendered : 0;
 
   let filtered = allPosters;
   if (activeCategory === 'Favorites') {
@@ -1135,38 +953,27 @@ function loadFeed(keepPosition = false) {
 
   if (filtered.length === 0) {
     gallery.innerHTML = `
-      <div class="h-screen flex flex-col items-center justify-center text-center px-6">
-        <i class="far fa-heart text-4xl text-emerald-300 mb-3"></i>
-        <p class="text-emerald-700 font-bold text-sm">Abhi koi poster saved nahi hai!</p>
-        <button onclick="filterCategory('All')" class="mt-3 bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-bold">All Posters Dekhein</button>
+      <div class="py-24 flex flex-col items-center justify-center text-center px-6">
+        <i class="far fa-bookmark text-4xl text-gray-300 mb-3"></i>
+        <p class="text-gray-600 font-bold text-sm">Abhi koi poster saved nahi hai!</p>
+        <button onclick="filterCategory('All')" class="mt-3 bg-[#0095f6] text-white px-5 py-2 rounded-lg text-xs font-bold">All Posters Dekhein</button>
       </div>`;
     document.getElementById('loadingGallery')?.classList.add('hidden');
-    feedList = []; feedRendered = 0;
     return;
   }
 
-  // Order sirf category badalne / pehli baar par shuffle hota hai
-  const key = `${activeCategory}|${filtered.length}`;
-  if (key !== feedKey || !keepPosition) {
-    feedKey = key;
-    feedList = [...filtered].sort(() => Math.random() - 0.5);
-  }
-
-  if (feedObserver) feedObserver.disconnect();
-  feedObserver = new IntersectionObserver((entries) => {
-    entries.forEach((en) => {
-      if (en.isIntersecting) { feedObserver.unobserve(en.target); appendFeedChunk(); }
-    });
-  }, { root: scroller, rootMargin: '1200px 0px' });
-
+  const displayList = [...filtered].sort(() => Math.random() - 0.5);
   gallery.innerHTML = '';
-  feedRendered = 0;
-  const target = Math.max(FEED_CHUNK, prevCount);
-  while (feedRendered < Math.min(target, feedList.length)) appendFeedChunk();
+
+  displayList.forEach((item, index) => {
+    const div = document.createElement('div');
+    div.className = 'gallery-item';
+    div.id = `feed-item-${index}`;
+    div.innerHTML = getPosterHTML(item.url, item.category, index);
+    gallery.appendChild(div);
+  });
 
   document.getElementById('loadingGallery')?.classList.add('hidden');
-  if (keepPosition && scroller) scroller.scrollTop = prevTop;
-  else if (scroller) scroller.scrollTop = 0;
 }
 
 function getPosterHTML(url, category, index) {
@@ -1176,13 +983,13 @@ function getPosterHTML(url, category, index) {
     if (anyVisible) {
       socialsHTML += `<p class="text-[8px] font-bold opacity-80 uppercase tracking-widest mb-0.5 flex items-center gap-1">Follow Me</p><div class="social-inner-block flex flex-col gap-0.5 text-[9px] font-medium opacity-90">`;
       if (user.socials.insta.visible) {
-        socialsHTML += `<div class="info-row"><i class="fab fa-instagram fw-icon ${!user.socials.insta.val ? 'opacity-60' : ''}"></i> ${user.socials.insta.val ? `<span>${escHtml(user.socials.insta.val)}</span>` : ''}</div>`;
+        socialsHTML += `<div class="info-row"><i class="fab fa-instagram fw-icon ${!user.socials.insta.val ? 'opacity-60' : ''}"></i> ${user.socials.insta.val ? `<span>${user.socials.insta.val}</span>` : ''}</div>`;
       }
       if (user.socials.twitter.visible) {
-        socialsHTML += `<div class="info-row"><i class="fab fa-twitter fw-icon ${!user.socials.twitter.val ? 'opacity-60' : ''}"></i> ${user.socials.twitter.val ? `<span>${escHtml(user.socials.twitter.val)}</span>` : ''}</div>`;
+        socialsHTML += `<div class="info-row"><i class="fab fa-twitter fw-icon ${!user.socials.twitter.val ? 'opacity-60' : ''}"></i> ${user.socials.twitter.val ? `<span>${user.socials.twitter.val}</span>` : ''}</div>`;
       }
       if (user.socials.fb.visible) {
-        socialsHTML += `<div class="info-row"><i class="fab fa-facebook-f fw-icon ${!user.socials.fb.val ? 'opacity-60' : ''}"></i> ${user.socials.fb.val ? `<span>${escHtml(user.socials.fb.val)}</span>` : ''}</div>`;
+        socialsHTML += `<div class="info-row"><i class="fab fa-facebook-f fw-icon ${!user.socials.fb.val ? 'opacity-60' : ''}"></i> ${user.socials.fb.val ? `<span>${user.socials.fb.val}</span>` : ''}</div>`;
       }
       socialsHTML += `</div>`;
     }
@@ -1192,13 +999,22 @@ function getPosterHTML(url, category, index) {
   const defaultPreset = SWIPE_STYLE_PRESETS[index % SWIPE_STYLE_PRESETS.length];
 
   return `
-    <div class="poster-card-wrapper relative" data-url="${escapeAttr(url)}">
-      <div id="print-area-${index}" data-style-index="${index % SWIPE_STYLE_PRESETS.length}" class="poster-capture-area relative w-full" onclick="openEditor(this.closest('[data-url]').dataset.url)">
+    <div class="poster-card-wrapper relative">
+      <!-- Instagram-style post header -->
+      <div class="flex items-center gap-2.5 px-3 py-2.5">
+        <span class="story-ring w-9 h-9"><img src="${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg" alt="Posty" /></span>
+        <div class="leading-tight">
+          <p class="text-[13px] font-semibold text-black">posty</p>
+          <p class="text-[11px] text-gray-500">${category}</p>
+        </div>
+        <button onclick="openEditor('${url}')" class="ml-auto w-8 h-8 flex items-center justify-center text-black" aria-label="Edit"><i class="fas fa-ellipsis-h"></i></button>
+      </div>
+      <div id="print-area-${index}" data-style-index="${index % SWIPE_STYLE_PRESETS.length}" class="poster-capture-area relative w-full" onclick="openEditor('${url}')">
         
         <!-- Image Container (Clean, koi side watermark nahi) -->
         <div class="relative w-full h-full">
-          <img src="${escapeAttr(url)}" loading="${index < 2 ? 'eager' : 'lazy'}" decoding="async" class="main-img w-full block" alt="${escHtml(category)}" crossorigin="anonymous">
-          ${isBusinessActive() ? bizTopLogoHTML(index % BIZ_STYLES.length) : `<img src="${escHtml(user.logo || SITE_LOGO_URL)}" class="absolute top-2 right-2 w-10 h-10 object-contain drop-shadow-xl z-30" crossorigin="anonymous">`}
+          <img src="${url}" loading="lazy" class="main-img w-full block" alt="${category}" crossorigin="anonymous">
+          <img src="${user.logo || SITE_LOGO_URL}" class="absolute top-2 right-2 w-10 h-10 object-contain drop-shadow-xl z-30" crossorigin="anonymous">
 
           <div class="capture-hide absolute bottom-1 right-2 z-20 pointer-events-none opacity-40 text-[8px] text-white font-bold flex items-center gap-1">
             <span>👈 Slide Style 👉</span>
@@ -1206,17 +1022,16 @@ function getPosterHTML(url, category, index) {
         </div>
 
         <!-- Profile Overlay (Watermark ab isi ke andar niche hai, bina black patti ke!) -->
-        ${isBusinessActive() ? bizFooterHTML(index % BIZ_STYLES.length) : `
         <div class="poster-overlay-container ${defaultPreset.theme}" style="background: linear-gradient(to top, rgba(0,0,0,${FEED_OPACITY_BOTTOM}), rgba(0,0,0,${FEED_OPACITY_TOP})), url('${defaultPreset.bg}');">
           <div class="profile-group">
             <div class="profile-pic-container shrink-0">
-              <img src="${escHtml(user.pic)}" crossorigin="anonymous" class="w-14 h-14 rounded-full border-2 border-white/60 shadow-lg object-cover bg-white">
+              <img src="${user.pic}" crossorigin="anonymous" class="w-14 h-14 rounded-full border-2 border-white/60 shadow-lg object-cover bg-white">
             </div>
             <div class="profile-text flex flex-col justify-center ${defaultPreset.font}">
-              <h3 class="modal-profile-name font-bold text-lg leading-none drop-shadow-md mb-1">${escHtml(user.name)}</h3>
+              <h3 class="modal-profile-name font-bold text-lg leading-none drop-shadow-md mb-1">${user.name}</h3>
               <div class="details-block">
-                <div class="info-row"><i class="fas fa-briefcase fw-icon"></i> ${escHtml(user.extra)}</div>
-                <div class="info-row"><i class="fab fa-whatsapp fw-icon"></i> ${escHtml(user.contact)}</div>
+                <div class="info-row"><i class="fas fa-briefcase fw-icon"></i> ${user.extra}</div>
+                <div class="info-row"><i class="fab fa-whatsapp fw-icon"></i> ${user.contact}</div>
               </div>
             </div>
           </div>
@@ -1226,26 +1041,23 @@ function getPosterHTML(url, category, index) {
           <div class="watermark-strip absolute bottom-1 left-0 right-0 text-center pointer-events-none ${isProUser() ? 'hidden' : ''}">
             <span class="text-[8px] font-quicksand font-semibold tracking-wider opacity-75">Made with postbnao.com</span>
           </div>
-        </div>`}
+        </div>
       </div>
 
-      <div class="action-bar poster-actions-area bg-white p-3 border-t border-gray-100 flex justify-between items-center mt-auto">
-        <div class="flex items-center gap-1.5 text-emerald-600 text-xs font-bold italic cursor-pointer hover:underline" onclick="openEditor(this.closest('[data-url]').dataset.url)">
-          <i class="fas fa-magic"></i> Tap to Edit
+      <div class="action-bar poster-actions-area">
+        <div class="flex items-center gap-1">
+          <button onclick="shareFeedItem('print-area-${index}', this)" class="ig-icon-btn" aria-label="WhatsApp Share"><i class="fab fa-whatsapp"></i></button>
+          <button onclick="requirePro(() => downloadFeedItem('print-area-${index}', this))" class="ig-icon-btn relative" aria-label="Download">
+            <i class="fas fa-download text-[20px]"></i>
+            <span class="pro-lock-badge absolute top-0 right-0 text-[9px]">👑</span>
+          </button>
+          <button onclick="openEditor('${url}')" class="ig-icon-btn" aria-label="Edit"><i class="fas fa-magic text-[21px]"></i></button>
         </div>
-        <div class="flex gap-2">
-          <button onclick="toggleFavorite(this.closest('[data-url]').dataset.url, this)" class="${isFav ? 'text-rose-500 bg-rose-50' : 'text-emerald-600 bg-emerald-50'} p-2 rounded-full transition shadow-sm w-9 h-9 flex items-center justify-center">
-            <i class="${isFav ? 'fas' : 'far'} fa-heart"></i>
-          </button>
-          <button onclick="shareFeedItem('print-area-${index}', this)" class="bg-[#25D366] text-white p-2 rounded-full hover:scale-105 transition shadow-sm w-9 h-9 flex items-center justify-center">
-            <i class="fab fa-whatsapp"></i>
-          </button>
-          <button onclick="requirePro(() => downloadFeedItem('print-area-${index}', this))" class="relative bg-gradient-to-r from-emerald-500 to-teal-500 text-white p-2 rounded-full hover:scale-105 transition shadow-md w-9 h-9 flex items-center justify-center">
-            <i class="fas fa-download"></i>
-            <span class="pro-lock-badge absolute -top-1 -right-1 text-[8px]">👑</span>
-          </button>
-        </div>
+        <button onclick="toggleFavorite('${url}', this)" class="ig-icon-btn" aria-label="Save">
+          <i class="${isFav ? 'fas' : 'far'} fa-bookmark"></i>
+        </button>
       </div>
+      <p class="px-3 pb-3 pt-1 text-[13px] text-black leading-snug"><span class="font-semibold">posty</span> Apni photo aur naam ke saath ye poster banao ✨ <span class="text-[#00376b]">#${String(category).replace(/\s+/g, '')}</span></p>
     </div>
   `;
 }
@@ -1294,7 +1106,7 @@ async function triggerPendingShare() {
     await navigator.share({
       files: [file],
       title: 'Apne naam aur photo ke sath poster banayein!',
-      text: 'Banayein apna poster: https://postbnao.com/'
+      text: 'Banayein apna poster: https://postbnao.com/posty/'
     });
   } catch (err) {
     if (err?.name !== 'AbortError') alert("Share cancelled ya browser supported nahi hai.");
@@ -1312,7 +1124,7 @@ async function handleShareCanvas(canvas) {
       await navigator.share({
         files: [file],
         title: 'Apne naam aur photo ke sath poster banayein!',
-        text: 'Banayein apna poster: https://postbnao.com/'
+        text: 'Banayein apna poster: https://postbnao.com/posty/'
       });
     } catch (shareErr) {
       if (shareErr?.name === 'AbortError') return;
@@ -1465,20 +1277,18 @@ function openEditor(src) {
   }
 
   renderSocials();
-  applyEditorMode();
 
   const overlay = document.getElementById('profileOverlay');
   const currentTheme = overlay.classList.contains('theme-right') ? 'right' : overlay.classList.contains('theme-center') ? 'center' : 'left';
   setTheme(currentTheme);
 
   const logoImg = document.getElementById('userLogoImg');
-  if (logoImg) logoImg.src = bizLogoSrc();
+  if (logoImg) logoImg.src = user.logo || SITE_LOGO_URL;
 
   changeProfileBackground();
   document.getElementById('cardOpacitySlider').value = currentOpacity * 100;
   document.getElementById('opacityValueDisplay').innerText = Math.round(currentOpacity * 100) + '%';
 
-  document.getElementById('installBanner')?.classList.add('hidden');
   modal.classList.remove('hidden');
   document.getElementById('floatingButtonsContainer').classList.remove('hidden');
   document.getElementById('bottom-nav').classList.add('hidden');
@@ -1650,7 +1460,6 @@ async function selectCustomFont(family) {
 // Download/share se pehle sab fonts load hone ka wait, taaki poster me sahi font aaye
 async function capturePoster(el, options) {
   try { if (document.fonts?.ready) await document.fonts.ready; } catch (e) {}
-  await window.postyLoadLib('html2canvas');
   return window.html2canvas(el, options);
 }
 
@@ -1748,7 +1557,6 @@ function saveProfileText() {
 function showDownloadOptions() { togglePanel('qualityPopup'); }
 
 Object.assign(window, {
-  toggleProfileMode, cycleBizStyle, toggleBizLogoSide,
   initManualCrop, saveUserSetup, closeModal, togglePanel,
   selectFont, setTheme, updateProfileSize, updateCardOpacity, editProfileText,
   editSocials, saveProfileText, toggleEditorSocials, toggleEditorPlatform, saveSocials,
