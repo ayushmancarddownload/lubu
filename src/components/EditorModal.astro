@@ -128,9 +128,9 @@ const localFonts = getLocalFonts();
     </div>
 
     <!-- Capture Area -->
-    <div id="captureArea" class="relative shadow-2xl">
-      <div class="relative">
-        <img id="modalImage" class="w-full h-auto block" src="" crossorigin="anonymous" />
+    <div id="captureArea" class="relative shadow-2xl bg-black overflow-hidden">
+      <div class="relative bg-black flex items-center justify-center overflow-hidden">
+        <img id="modalImage" class="w-full h-auto max-h-[48vh] object-contain block mx-auto" src="" crossorigin="anonymous" />
         <img id="userLogoImg" class="absolute top-2 right-2 w-12 h-12 object-contain drop-shadow-xl z-30 transition-all duration-300" src="" crossorigin="anonymous" alt="Logo" />
 
         <!-- Optional Quote Overlay on Poster -->
@@ -139,7 +139,7 @@ const localFonts = getLocalFonts();
         </div>
       </div>
 
-      <!-- Profile Card (Watermark ab isi section ke andar niche rahega, bina black patti ke!) -->
+      <!-- Profile Card (Watermark isi section ke andar niche rahega) -->
       <div id="profileOverlay" class="poster-overlay-container theme-left" style="background: linear-gradient(to top, rgba(0,0,0,0.8), rgba(0,0,0,0.6));">
         <div class="profile-group">
           <div class="profile-pic-container relative cursor-pointer group" onclick="requirePro(() => document.getElementById('updateProfilePicInput').click())" title="Change Picture">
