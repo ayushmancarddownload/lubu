@@ -21,3 +21,7 @@ export const BANNERS = [
 export const FONTS = ['font-poppins','font-playfair','font-meow','font-pacifico','font-quick'];
 export const SHAPES = ['rounded-full','rounded-none','rounded-2xl'];
 export const FILTERS = ['none','grayscale(100%)','sepia(80%)','contrast(150%)','hue-rotate(45deg)'];
+
+// Supabase public client configuration. Never put service-role keys here.
+export const SUPABASE_URL = 'https://wlxnxamlsqezpjsdyrah.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_Tvq6grbkSIsG1Doh7Y7Txw_t_cFm7BK';

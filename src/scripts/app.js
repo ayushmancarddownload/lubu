@@ -1,8 +1,6 @@
 import { SITE_LOGO_URL, FEED_OPACITY_BOTTOM, FEED_OPACITY_TOP, MY_GALLERY_IMAGES } from '../data/posters.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 
-// === 1. APNA SUPABASE URL & ANON KEY YAHAN DALEIN ===
-const SUPABASE_URL = "https://wlxnxamlsqezpjsdyrah.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_Tvq6grbkSIsG1Doh7Y7Txw_t_cFm7BK";
 const FUNCTIONS_URL = `${SUPABASE_URL}/functions/v1`;
 
 const FREE_LAUNCH_MODE = false;
@@ -1460,7 +1458,75 @@ async function selectCustomFont(family) {
 // Download/share se pehle sab fonts load hone ka wait, taaki poster me sahi font aaye
 async function capturePoster(el, options) {
   try { if (document.fonts?.ready) await document.fonts.ready; } catch (e) {}
-  return window.html2canvas(el, options);
+  if (!window.htmlToImage?.toCanvas) throw new Error('Image export library load nahi hui. Internet connection check karein.');
+  const scale = Number(options?.scale || options?.pixelRatio || 2);
+  return window.htmlToImage.toCanvas(el, { pixelRatio: scale, cacheBust: true, backgroundColor: options?.backgroundColor ?? undefined, filter: (node) => !node.classList?.contains('capture-hide') });
+}
+
+
+function addPosterSticker(value) {
+  const area = document.getElementById('captureArea');
+  if (!area) return;
+  let layer = document.getElementById('posterStickerLayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'posterStickerLayer';
+    layer.className = 'absolute inset-0 pointer-events-none z-40';
+    area.appendChild(layer);
+  }
+  const sticker = document.createElement('div');
+  sticker.textContent = value;
+  sticker.className = 'absolute pointer-events-auto cursor-move select-none rounded-xl bg-black/20 text-white font-bold px-2 py-1 drop-shadow-lg';
+  sticker.style.left = `${15 + (layer.children.length * 13) % 65}%`;
+  sticker.style.top = `${12 + (layer.children.length * 11) % 65}%`;
+  sticker.style.fontSize = value.length > 3 ? '12px' : '30px';
+  layer.appendChild(sticker);
+  makeDraggable(sticker, area);
+}
+function setPosterLayout(kind) {
+  const overlay = document.getElementById('profileOverlay');
+  if (!overlay) return;
+  overlay.dataset.posterLayout = kind;
+  overlay.style.borderTop = kind === 'political' ? '4px solid #f59e0b' : 'none';
+  overlay.style.background = kind === 'business'
+    ? 'linear-gradient(135deg,rgba(6,95,70,.92),rgba(15,23,42,.88))'
+    : kind === 'minimal' ? 'linear-gradient(to top,rgba(0,0,0,.48),rgba(0,0,0,.04))'
+    : 'linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,.55))';
+  overlay.style.backdropFilter = kind === 'minimal' ? 'blur(3px)' : 'none';
+}
+function makeDraggable(node, boundary) {
+  if (node.dataset.dragReady) return;
+  node.dataset.dragReady = '1';
+  node.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button')) return;
+    event.preventDefault();
+    const rect = node.getBoundingClientRect();
+    const parent = boundary.getBoundingClientRect();
+    const startX = event.clientX, startY = event.clientY;
+    const left = rect.left - parent.left, top = rect.top - parent.top;
+    node.setPointerCapture?.(event.pointerId);
+    const move = (e) => {
+      node.style.left = `${Math.max(0, Math.min(parent.width - rect.width, left + e.clientX - startX))}px`;
+      node.style.top = `${Math.max(0, Math.min(parent.height - rect.height, top + e.clientY - startY))}px`;
+      node.style.right = 'auto'; node.style.bottom = 'auto';
+    };
+    const stop = () => {
+      node.removeEventListener('pointermove', move);
+      node.removeEventListener('pointerup', stop);
+      node.removeEventListener('pointercancel', stop);
+    };
+    node.addEventListener('pointermove', move);
+    node.addEventListener('pointerup', stop);
+    node.addEventListener('pointercancel', stop);
+  });
+}
+function enablePosterDragging() {
+  const area = document.getElementById('captureArea');
+  if (!area) return;
+  ['userLogoImg','posterQuoteBox','profileOverlay'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) makeDraggable(el, area);
+  });
 }
 
 function setTheme(alignment) {
@@ -1568,5 +1634,7 @@ Object.assign(window, {
   closePricingModal, selectPlan, startInstamojoPayment, toggleWatermark, shareReferralOnWhatsApp,
   triggerPendingShare, closeShareReadyModal, closeUserSetupModal,
   selectCustomFont, openCategorySheet, closeCategorySheet, pickCategoryFromSheet,
-  onPayPhoneInput
+  onPayPhoneInput, addPosterSticker, setPosterLayout, enablePosterDragging
 });
+
+document.addEventListener('DOMContentLoaded', () => enablePosterDragging());

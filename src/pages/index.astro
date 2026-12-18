@@ -17,6 +17,10 @@ const localPosters = getLocalPosters();
   <BottomNav active="home" />
 
   <main id="mainContent" class="hidden">
+    <section id="festivalStrip" class="max-w-[470px] mx-auto px-3 pt-3" aria-label="Today and upcoming festivals">
+      <div class="flex items-center justify-between mb-2"><h2 class="text-xs font-extrabold text-emerald-800">Today's Special / आने वाले त्योहार</h2><span class="text-[9px] text-emerald-600">India</span></div>
+      <div id="festivalEvents" class="flex gap-2 overflow-x-auto no-scrollbar pb-2"></div>
+    </section>
     <!-- Stories-style Category Row -->
     <div id="categoryBar" class="max-w-[470px] mx-auto flex gap-3.5 overflow-x-auto no-scrollbar px-3 py-3 border-b border-gray-200 hidden"></div>
 
@@ -33,5 +37,25 @@ const localPosters = getLocalPosters();
   <EditorModal />
   <PricingModal />
 
+  <script is:inline>
+    (() => {
+      const events = [
+        {date:'2026-12-25',name:'Christmas',emoji:'🎄'},
+        {date:'2027-01-01',name:'New Year',emoji:'✨'},
+        {date:'2027-01-26',name:'Republic Day',emoji:'🇮🇳'},
+        {date:'2027-03-06',name:'Maha Shivratri',emoji:'🔱'},
+        {date:'2027-03-22',name:'Holi',emoji:'🎨'},
+        {date:'2027-08-15',name:'Independence Day',emoji:'🇮🇳'},
+        {date:'2027-10-29',name:'Diwali',emoji:'🪔'}
+      ];
+      const host = document.getElementById('festivalEvents');
+      if (!host) return;
+      const today = new Date(); today.setHours(0,0,0,0);
+      const upcoming = events.map(e => ({...e, days: Math.round((new Date(e.date+'T00:00:00')-today)/86400000)}))
+        .filter(e => e.days >= 0 && e.days <= 45).sort((a,b)=>a.days-b.days);
+      if (!upcoming.length) { host.innerHTML='<span class="text-xs text-gray-500">Aane wale events jald update honge.</span>'; return; }
+      host.innerHTML = upcoming.map(e => `<div class="shrink-0 rounded-xl border px-3 py-2 min-w-28 ${e.days <= 2 ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-200' : 'border-emerald-100 bg-white'}"><div class="text-lg">${e.emoji}</div><div class="text-[11px] font-bold text-gray-800">${e.name}</div><div class="text-[9px] ${e.days<=2?'text-amber-700':'text-gray-500'}">${e.days===0?'Today':e.days===1?'Tomorrow':`In ${e.days} days`}</div></div>`).join('');
+    })();
+  </script>
   <script src="../scripts/app.js"></script>
 </Layout>

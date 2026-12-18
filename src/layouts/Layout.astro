@@ -27,7 +27,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   <link rel="manifest" href={`${baseUrl}manifest.json`} />
 
   <!-- External Libraries -->
-  <script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script is:inline src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.min.js"></script>
   <script is:inline src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" />
   <script is:inline src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
@@ -44,6 +44,11 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
 </head>
 <body class="text-gray-800">
   <slot />
+  <script is:inline>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => navigator.serviceWorker.register(new URL("sw.js", document.querySelector('link[rel="manifest"]')?.href || location.href).href).catch(() => {}));
+    }
+  </script>
 
 </body>
 </html>

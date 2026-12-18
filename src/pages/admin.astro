@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { getCategories } from '../lib/assets.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 const categories = getCategories();
 ---
 
@@ -122,9 +123,7 @@ const categories = getCategories();
     </div>
   </div>
 
-  <script is:inline>
-    const SUPABASE_URL = "https://wlxnxamlsqezpjsdyrah.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_Tvq6grbkSIsG1Doh7Y7Txw_t_cFm7BK"; // main app wali chalti hui key
+  <script is:inline define:vars={{ SUPABASE_URL, SUPABASE_ANON_KEY }}>
     const FUNCTIONS_URL = `${SUPABASE_URL}/functions/v1`;
     let isAdminUser = false;
 
